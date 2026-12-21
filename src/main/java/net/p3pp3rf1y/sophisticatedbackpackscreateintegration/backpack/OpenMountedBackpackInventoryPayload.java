@@ -4,7 +4,6 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.p3pp3rf1y.sophisticatedbackpackscreateintegration.common.MountedBackpackContainerMenu;
 import net.p3pp3rf1y.sophisticatedbackpackscreateintegration.common.MountedBackpackSettingsContainerMenu;
@@ -24,12 +23,13 @@ public class OpenMountedBackpackInventoryPayload implements CustomPacketPayload 
 	}
 
 	public static void handlePayload(OpenMountedBackpackInventoryPayload payload, IPayloadContext context) {
-		Player player = context.player();
-		if (player instanceof ServerPlayer serverPlayer)
-			if (player.containerMenu instanceof MountedBackpackSettingsContainerMenu menu) {
-				MountedSophisticatedBackpack.openMenu(serverPlayer, menu.getContext());
-			} else if (player.containerMenu instanceof MountedBackpackContainerMenu menu && !menu.isFirstLevelStorage()) {
-				MountedSophisticatedBackpack.openMenu(serverPlayer, menu.getContext().getParentBackpackContext());
-			}
+		if (!(context.player() instanceof ServerPlayer player)) {
+			return;
+		}
+		if (player.containerMenu instanceof MountedBackpackSettingsContainerMenu menu && menu.stillValid(player)) {
+			MountedSophisticatedBackpack.openMenu(player, menu.getContext());
+		} else if (player.containerMenu instanceof MountedBackpackContainerMenu menu && !menu.isFirstLevelStorage() && menu.stillValid(player)) {
+			MountedSophisticatedBackpack.openParentMenu(player, menu.getContext());
+		}
 	}
 }

@@ -14,6 +14,7 @@ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.network.BackpackSettingsPayload;
 import net.p3pp3rf1y.sophisticatedbackpacks.settings.BackpackMainSettingsContainer;
 import net.p3pp3rf1y.sophisticatedbackpackscreateintegration.init.ModContent;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.compat.create.MountedStorageSettingsContainerMenuBase;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.inventory.ContainerContents;
@@ -39,7 +40,15 @@ public class MountedBackpackSettingsContainerMenu extends MountedStorageSettings
 	}
 
 	protected MountedBackpackSettingsContainerMenu(MenuType<?> menuType, int windowId, Player player, MountedBackpackContext context) {
-		super(menuType, windowId, player, context.getBackpackWrapper(player), context.getContraptionEntityId(), context.getLocalPos());
+		this(menuType, windowId, player, context, context.getBackpackWrapper(player));
+	}
+
+	MountedBackpackSettingsContainerMenu(int windowId, Player player, MountedBackpackContext context, IBackpackWrapper wrapper) {
+		this(ModContent.MOUNTED_BACKPACK_SETTINGS_CONTAINER_TYPE.get(), windowId, player, context, wrapper);
+	}
+
+	private MountedBackpackSettingsContainerMenu(MenuType<?> menuType, int windowId, Player player, MountedBackpackContext context, IStorageWrapper wrapper) {
+		super(menuType, windowId, player, wrapper, context.getContraptionEntityId(), context.getLocalPos());
 		this.context = context;
 	}
 
@@ -63,6 +72,11 @@ public class MountedBackpackSettingsContainerMenu extends MountedStorageSettings
 
 	public MountedBackpackContext getContext() {
 		return context;
+	}
+
+	@Override
+	public boolean stillValid(Player player) {
+		return super.stillValid(player) && (player.level().isClientSide() || context.isMenuValid(player, storageWrapper));
 	}
 
 	@Override

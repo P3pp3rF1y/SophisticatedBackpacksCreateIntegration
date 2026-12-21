@@ -10,7 +10,7 @@ plugins {
 }
 
 def sharedCodeQualityScript = file('../gradle/code-quality.gradle')
-apply from: sharedCodeQualityScript.exists() ? sharedCodeQualityScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.3/gradle/code-quality.gradle'
+apply from: sharedCodeQualityScript.exists() ? sharedCodeQualityScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.4/gradle/code-quality.gradle'
 
 idea {
     module {
@@ -20,7 +20,7 @@ idea {
 }
 
 def sharedSpotlessScript = file('../gradle/spotless.gradle')
-apply from: sharedSpotlessScript.exists() ? sharedSpotlessScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.3/gradle/spotless.gradle'
+apply from: sharedSpotlessScript.exists() ? sharedSpotlessScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.4/gradle/spotless.gradle'
 
 version = "${project.minecraft_version}-${project.mod_version}.${getBuildNumber()}${getStable()}"
 group = mod_group_id
@@ -163,9 +163,9 @@ sourceSets.main.resources {
     srcDir 'src/generated/resources'
 }
 
-// Native Create is not available for 26.3. Keep all real integration sources for the
+// Native Create is not available for 26.4. Keep all real integration sources for the
 // future port, but exclude them from compilation rather than shipping an inert entrypoint.
-// Remove this exclusion after updating the Create dependency to a compatible 26.3 release.
+// Remove this exclusion after updating the Create dependency to a compatible 26.4 release.
 sourceSets.main.java {
     exclude '**/*.java'
 }

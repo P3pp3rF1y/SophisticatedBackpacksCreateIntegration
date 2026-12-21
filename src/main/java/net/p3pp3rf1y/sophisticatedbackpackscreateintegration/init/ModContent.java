@@ -27,8 +27,7 @@ import net.p3pp3rf1y.sophisticatedbackpackscreateintegration.backpack.Sophistica
 import net.p3pp3rf1y.sophisticatedbackpackscreateintegration.common.MountedBackpackContainerMenu;
 import net.p3pp3rf1y.sophisticatedbackpackscreateintegration.common.MountedBackpackSettingsContainerMenu;
 import net.p3pp3rf1y.sophisticatedbackpackscreateintegration.schematic.SophisticatedBackpackSafeNbtWriter;
-
-import java.util.function.Supplier;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.SettingsContainerMenu;
 
 public class ModContent {
 	private static final DeferredRegister<MenuType<?>> MENU_TYPES = DeferredRegister.create(BuiltInRegistries.MENU,
@@ -40,10 +39,10 @@ public class ModContent {
 	public static final DeferredHolder<MountedItemStorageType<?>, MountedSophisticatedBackpackType> SOPHISTICATED_MOUNTED_BACKPACK_TYPE = ITEM_STORAGE_TYPES
 			.register("sophisticated_backpack", MountedSophisticatedBackpackType::new);
 
-	public static final Supplier<MenuType<MountedBackpackContainerMenu>> MOUNTED_BACKPACK_CONTAINER_TYPE = MENU_TYPES.register("mounted_backpack",
-			() -> IMenuTypeExtension.create(MountedBackpackContainerMenu::fromBuffer));
+	public static final DeferredHolder<MenuType<?>, MenuType<MountedBackpackContainerMenu>> MOUNTED_BACKPACK_CONTAINER_TYPE = MENU_TYPES
+			.register("mounted_backpack", () -> IMenuTypeExtension.create(MountedBackpackContainerMenu::fromBuffer));
 
-	public static final Supplier<MenuType<MountedBackpackSettingsContainerMenu>> MOUNTED_BACKPACK_SETTINGS_CONTAINER_TYPE = MENU_TYPES
+	public static final DeferredHolder<MenuType<?>, MenuType<SettingsContainerMenu<?>>> MOUNTED_BACKPACK_SETTINGS_CONTAINER_TYPE = MENU_TYPES
 			.register("mounted_backpack_settings", () -> IMenuTypeExtension.create(MountedBackpackSettingsContainerMenu::fromBuffer));
 
 	public static void registerHandler(IEventBus modBus) {

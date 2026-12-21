@@ -16,6 +16,7 @@ import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackTranslationHelper
 import net.p3pp3rf1y.sophisticatedbackpacks.network.BackpackSettingsPayload;
 import net.p3pp3rf1y.sophisticatedbackpackscreateintegration.backpack.MountedBackpackClientInfoPayload;
 import net.p3pp3rf1y.sophisticatedbackpackscreateintegration.init.ModContent;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.ISyncedContainer;
 import net.p3pp3rf1y.sophisticatedcore.compat.create.MountedStorageContainerMenuBase;
 import net.p3pp3rf1y.sophisticatedcore.compat.create.MountedStorageSettingsContainerMenuBase;
@@ -28,6 +29,7 @@ import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageSettingsPayloa
 import net.p3pp3rf1y.sophisticatedcore.renderdata.RenderData;
 import net.p3pp3rf1y.sophisticatedcore.settings.itemdisplay.ItemDisplaySettingsCategory;
 import net.p3pp3rf1y.sophisticatedcore.util.NoopStorageWrapper;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -41,8 +43,16 @@ public class MountedBackpackContainerMenu extends MountedStorageContainerMenuBas
 	}
 
 	public MountedBackpackContainerMenu(MenuType<?> menuType, int containerId, Player player, MountedBackpackContext context) {
-		super(menuType, containerId, player, context.getBackpackWrapper(player), context.getParentBackpackWrapper(player).orElse(NoopStorageWrapper.INSTANCE),
-				-1, false, context.getContraptionEntityId(), context.getLocalPos());
+		this(menuType, containerId, player, context, context.getBackpackWrapper(player));
+	}
+
+	public MountedBackpackContainerMenu(int containerId, Player player, MountedBackpackContext context, IBackpackWrapper wrapper) {
+		this(ModContent.MOUNTED_BACKPACK_CONTAINER_TYPE.get(), containerId, player, context, wrapper);
+	}
+
+	private MountedBackpackContainerMenu(MenuType<?> menuType, int containerId, Player player, MountedBackpackContext context, IStorageWrapper wrapper) {
+		super(menuType, containerId, player, wrapper, context.getParentBackpackWrapper(player).orElse(NoopStorageWrapper.INSTANCE), -1, false,
+				context.getContraptionEntityId(), context.getLocalPos());
 		this.context = context;
 	}
 
@@ -102,14 +112,34 @@ public class MountedBackpackContainerMenu extends MountedStorageContainerMenuBas
 	}
 
 	@Override
+	@Nullable
 	protected MountedStorageSettingsContainerMenuBase instantiateSettingsContainerMenu(int windowId, Player player, int contraptionEntityId,
 			BlockPos localPos) {
-		return new MountedBackpackSettingsContainerMenu(windowId, player, context);
+		if (!(player instanceof ServerPlayer serverPlayer)) {
+			return null;
+		}
+		IBackpackWrapper wrapper = context.resolveMenuWrapper(serverPlayer).orElse(null);
+		if (wrapper == null) {
+			return null;
+		}
+		MountedBackpackSettingsContainerMenu menu = new MountedBackpackSettingsContainerMenu(windowId, player, context, wrapper);
+		if (!menu.stillValid(player)) {
+			context.close();
+			return null;
+		}
+		return menu;
 	}
 
 	@Override
 	protected void writeSettingsContainerMenuExtraData(FriendlyByteBuf buffer) {
-		context.toBuffer(buffer, player);
+		if (player instanceof ServerPlayer serverPlayer) {
+			context.toBuffer(buffer, serverPlayer);
+		}
+	}
+
+	@Override
+	public boolean stillValid(Player player) {
+		return super.stillValid(player) && (player.level().isClientSide() || context.isMenuValid(player, storageWrapper));
 	}
 
 	@Override

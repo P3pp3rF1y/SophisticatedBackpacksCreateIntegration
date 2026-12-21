@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -39,7 +38,6 @@ import net.p3pp3rf1y.sophisticatedcore.api.IUpgradeClientTickHandler;
 import net.p3pp3rf1y.sophisticatedcore.client.render.UpgradeClientRegistry;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.SophisticatedMenuProvider;
 import net.p3pp3rf1y.sophisticatedcore.compat.create.MountedStorageBase;
-import net.p3pp3rf1y.sophisticatedcore.compat.create.MountedStorageContainerMenuBase;
 import net.p3pp3rf1y.sophisticatedcore.compat.create.MountedStorageUpdatePayload;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.EnderLinkerItem;
@@ -252,13 +250,35 @@ public class MountedSophisticatedBackpack extends MountedStorageBase implements 
 		closeBackpackWrapper();
 	}
 
-	private static MountedStorageContainerMenuBase createMenu(int id, Player pl, MountedBackpackContext context) {
-		return new MountedBackpackContainerMenu(id, pl, context);
+	public static OptionalInt openMenu(ServerPlayer player, MountedBackpackContext context) {
+		return openMenu(player, context, null);
 	}
 
-	public static OptionalInt openMenu(ServerPlayer player, MountedBackpackContext context) {
-		return player.openMenu(new SophisticatedMenuProvider((w, p, pl) -> createMenu(w, pl, context), context.getDisplayName(player), false),
-				buffer -> context.toBuffer(buffer, player));
+	static OptionalInt openParentMenu(ServerPlayer player, MountedBackpackContext nestedContext) {
+		return openMenu(player, nestedContext.getParentBackpackContext(), nestedContext);
+	}
+
+	private static OptionalInt openMenu(ServerPlayer player, MountedBackpackContext context, @Nullable MountedBackpackContext nestedContext) {
+		IBackpackWrapper wrapper = context.resolveMenuWrapper(player).orElse(null);
+		if (wrapper == null) {
+			return OptionalInt.empty();
+		}
+		return player.openMenu(new SophisticatedMenuProvider((w, p, pl) -> {
+			// ServerPlayer closes the previous menu before invoking this factory.
+			if (nestedContext != null && !nestedContext.isMenuTargetValid(player)) {
+				return null;
+			}
+			IBackpackWrapper currentWrapper = context.resolveMenuWrapper(player).orElse(null);
+			if (currentWrapper == null) {
+				return null;
+			}
+			MountedBackpackContainerMenu menu = new MountedBackpackContainerMenu(w, pl, context, currentWrapper);
+			if (!menu.stillValid(player) || (nestedContext != null && !nestedContext.isMenuTargetValid(player))) {
+				context.close();
+				return null;
+			}
+			return menu;
+		}, context.getDisplayName(wrapper), false, buffer -> context.toBuffer(buffer, player)));
 	}
 
 	@Override

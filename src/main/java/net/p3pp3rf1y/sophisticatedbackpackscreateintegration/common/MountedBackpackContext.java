@@ -17,15 +17,20 @@ import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.compat.create.ContraptionHelper;
 import net.p3pp3rf1y.sophisticatedcore.compat.create.MountedStorageBase;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
+import net.p3pp3rf1y.sophisticatedcore.inventory.InventoryHandler;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointData;
 import net.p3pp3rf1y.sophisticatedcore.util.NoopStorageWrapper;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Objects;
 import java.util.Optional;
 
 public class MountedBackpackContext {
 	private final int contraptionEntityId;
 	private final BlockPos localPos;
+	// Server-side identity outlives the menu's disposable nested wrapper.
+	@Nullable
+	private MountedTarget menuTarget;
 
 	public MountedBackpackContext(int contraptionEntityId, BlockPos localPos) {
 		this.contraptionEntityId = contraptionEntityId;
@@ -53,11 +58,94 @@ public class MountedBackpackContext {
 	}
 
 	public MountedBackpackContext getSubBackpackContext(int subBackpackSlotIndex) {
-		return new MountedBackpackContext.SubBackpack(contraptionEntityId, localPos, subBackpackSlotIndex);
+		return withMenuTarget(new SubBackpack(contraptionEntityId, localPos, subBackpackSlotIndex));
 	}
 
 	public MountedBackpackContext getParentBackpackContext() {
 		return this;
+	}
+
+	protected MountedBackpackContext withMenuTarget(MountedBackpackContext context) {
+		context.menuTarget = menuTarget;
+		return context;
+	}
+
+	public Optional<IBackpackWrapper> resolveMenuWrapper(ServerPlayer player) {
+		MountedTarget target = findMenuTarget(player);
+		if (target == null || !matchesMenuTarget(target)) {
+			return Optional.empty();
+		}
+		bindMenuBackpack(target.wrapper());
+		if (!matchesMenuBackpack(target.wrapper())) {
+			return Optional.empty();
+		}
+		menuTarget = target;
+		IStorageWrapper wrapper = resolveBackpackForMenu(player, target.wrapper());
+		return wrapper instanceof IBackpackWrapper backpack && backpack != IBackpackWrapper.Noop.INSTANCE ? Optional.of(backpack) : Optional.empty();
+	}
+
+	public boolean isMenuValid(Player player, IStorageWrapper wrapper) {
+		return getValidatedMenuWrapper(player) == wrapper;
+	}
+
+	public boolean isMenuTargetValid(Player player) {
+		return getValidatedMenuTarget(player) != null;
+	}
+
+	@Nullable
+	private IBackpackWrapper getValidatedMenuWrapper(Player player) {
+		MountedTarget target = getValidatedMenuTarget(player);
+		return target == null ? null : getCachedMenuWrapper(target.wrapper());
+	}
+
+	@Nullable
+	private MountedTarget getValidatedMenuTarget(Player player) {
+		if (menuTarget == null) {
+			return null;
+		}
+		MountedTarget target = findMenuTarget(player);
+		return target != null && matchesMenuTarget(target) && matchesMenuBackpack(target.wrapper()) ? target : null;
+	}
+
+	@Nullable
+	private MountedTarget findMenuTarget(Player player) {
+		if (!(player.level().getEntity(contraptionEntityId) instanceof AbstractContraptionEntity entity) || !entity.isAlive()
+				|| !player.isWithinEntityInteractionRange(entity, 4.0F)
+				|| !(ContraptionHelper.getMountedStorage(entity, localPos) instanceof MountedSophisticatedBackpack storage)
+				|| !(storage.getStorageStack().getItem() instanceof BackpackItem) || storage.getStorageStack().getCount() != 1) {
+			return null;
+		}
+		if (menuTarget != null && (menuTarget.entity() != entity || menuTarget.storage() != storage)) {
+			return null;
+		}
+		storage.setLevel(player.level());
+		IStorageWrapper wrapper = menuTarget == null ? storage.getStorageWrapperForMenu() : storage.getStorageWrapper();
+		return wrapper instanceof IBackpackWrapper backpack && backpack != IBackpackWrapper.Noop.INSTANCE ? new MountedTarget(entity, storage, backpack) : null;
+	}
+
+	private boolean matchesMenuTarget(MountedTarget target) {
+		return menuTarget == null
+				|| (menuTarget.entity() == target.entity() && menuTarget.storage() == target.storage() && menuTarget.wrapper() == target.wrapper());
+	}
+
+	protected void bindMenuBackpack(IBackpackWrapper root) {
+		// The root backpack was already captured as part of the mounted target.
+	}
+
+	protected boolean matchesMenuBackpack(IBackpackWrapper root) {
+		return true;
+	}
+
+	protected IStorageWrapper resolveBackpackForMenu(ServerPlayer player, IBackpackWrapper root) {
+		return root;
+	}
+
+	@Nullable
+	protected IBackpackWrapper getCachedMenuWrapper(IBackpackWrapper root) {
+		return root;
+	}
+
+	private record MountedTarget(AbstractContraptionEntity entity, MountedSophisticatedBackpack storage, IBackpackWrapper wrapper) {
 	}
 
 	public int getContraptionEntityId() {
@@ -74,12 +162,12 @@ public class MountedBackpackContext {
 		buffer.writeBoolean(false);
 	}
 
-	public void toBuffer(FriendlyByteBuf buffer, Player player) {
+	public void toBuffer(FriendlyByteBuf buffer, ServerPlayer player) {
+		IBackpackWrapper wrapper = getValidatedMenuWrapper(player);
 		getType().toBuffer(buffer);
 		addToBuffer(buffer);
-		IStorageWrapper wrapper = getBackpackWrapper(player);
-		if (wrapper instanceof IBackpackWrapper backpackWrapper) {
-			BackpackContext.writeLinkedStorageSnapshot(buffer, player, backpackWrapper);
+		if (wrapper != null) {
+			BackpackContext.writeLinkedStorageSnapshot(buffer, player, wrapper);
 		} else {
 			buffer.writeBoolean(false);
 		}
@@ -106,8 +194,8 @@ public class MountedBackpackContext {
 		return BackpackContext.ContextType.ITEM_BACKPACK;
 	}
 
-	public Component getDisplayName(ServerPlayer player) {
-		return getBackpackWrapper(player).getDisplayName();
+	public Component getDisplayName(IBackpackWrapper wrapper) {
+		return wrapper.getDisplayName();
 	}
 
 	public void setBlockRenderDirty(Player player) {
@@ -130,10 +218,52 @@ public class MountedBackpackContext {
 		private IStorageWrapper parentWrapper;
 		@Nullable
 		private IBackpackWrapper backpackWrapper;
+		@Nullable
+		private ItemStack menuBackpackStack;
+		@Nullable
+		private LinkedStorageEndpointData menuBackpackEndpoint;
 
 		public SubBackpack(int contraptionEntityId, BlockPos localPos, int subBackpackSlotIndex) {
 			super(contraptionEntityId, localPos);
 			this.subBackpackSlotIndex = subBackpackSlotIndex;
+		}
+
+		@Override
+		protected void bindMenuBackpack(IBackpackWrapper root) {
+			if (menuBackpackStack == null) {
+				ItemStack stack = getAccessibleMenuStack(root);
+				if (!stack.isEmpty()) {
+					menuBackpackStack = stack;
+					menuBackpackEndpoint = stack.get(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT);
+				}
+			}
+		}
+
+		@Override
+		protected boolean matchesMenuBackpack(IBackpackWrapper root) {
+			ItemStack stack = getAccessibleMenuStack(root);
+			return stack == menuBackpackStack && Objects.equals(menuBackpackEndpoint, stack.get(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT));
+		}
+
+		private ItemStack getAccessibleMenuStack(IBackpackWrapper root) {
+			InventoryHandler inventory = root.getInventoryHandler();
+			if (!isSubBackpackSlotInBounds(inventory) || !inventory.isSlotAccessible(subBackpackSlotIndex)) {
+				return ItemStack.EMPTY;
+			}
+			ItemStack stack = inventory.getStackInSlot(subBackpackSlotIndex);
+			return stack.getItem() instanceof BackpackItem && stack.getCount() == 1 ? stack : ItemStack.EMPTY;
+		}
+
+		@Override
+		@Nullable
+		protected IBackpackWrapper getCachedMenuWrapper(IBackpackWrapper root) {
+			return parentWrapper == root ? backpackWrapper : null;
+		}
+
+		@Override
+		protected IStorageWrapper resolveBackpackForMenu(ServerPlayer player, IBackpackWrapper root) {
+			parentWrapper = root;
+			return getBackpackWrapper(player);
 		}
 
 		@Override
@@ -147,7 +277,12 @@ public class MountedBackpackContext {
 		@Override
 		public IStorageWrapper getBackpackWrapper(Player player) {
 			return getParentBackpackWrapper(player).map(parent -> {
-				ItemStack stackInSlot = parent.getInventoryHandler().getStackInSlot(subBackpackSlotIndex);
+				InventoryHandler inventory = parent.getInventoryHandler();
+				if (!isSubBackpackSlotInBounds(inventory)) {
+					closeBackpackWrapper();
+					return IBackpackWrapper.Noop.INSTANCE;
+				}
+				ItemStack stackInSlot = inventory.getStackInSlot(subBackpackSlotIndex);
 				if (!(stackInSlot.getItem() instanceof BackpackItem)) {
 					closeBackpackWrapper();
 					return IBackpackWrapper.Noop.INSTANCE;
@@ -186,14 +321,30 @@ public class MountedBackpackContext {
 		}
 
 		private void saveBackpackStack() {
-			if (parentWrapper != null && backpackWrapper != null && isCurrentSubBackpackStack()) {
-				parentWrapper.getInventoryHandler().setStackInSlot(subBackpackSlotIndex, ItemStack.EMPTY);
-				parentWrapper.getInventoryHandler().setStackInSlot(subBackpackSlotIndex, backpackWrapper.getBackpack());
+			if (parentWrapper == null || backpackWrapper == null) {
+				return;
+			}
+			InventoryHandler inventory = parentWrapper.getInventoryHandler();
+			if (isSubBackpackSlotInBounds(inventory) && inventory.isSlotAccessible(subBackpackSlotIndex)
+					&& isCurrentSubBackpackStack(inventory.getStackInSlot(subBackpackSlotIndex))) {
+				ItemStack updatedStack = backpackWrapper.getBackpack();
+				inventory.setStackInSlot(subBackpackSlotIndex, ItemStack.EMPTY);
+				inventory.setStackInSlot(subBackpackSlotIndex, updatedStack);
+				if (menuBackpackStack != null) {
+					menuBackpackStack = updatedStack;
+				}
 			}
 		}
 
-		private boolean isCurrentSubBackpackStack() {
-			ItemStack currentStack = parentWrapper.getInventoryHandler().getStackInSlot(subBackpackSlotIndex);
+		private boolean isSubBackpackSlotInBounds(InventoryHandler inventory) {
+			return subBackpackSlotIndex >= 0 && subBackpackSlotIndex < inventory.size();
+		}
+
+		private boolean isCurrentSubBackpackStack(ItemStack currentStack) {
+			if (menuBackpackStack != null && (currentStack != menuBackpackStack
+					|| !Objects.equals(menuBackpackEndpoint, currentStack.get(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT)))) {
+				return false;
+			}
 			if (backpackWrapper instanceof LinkedStorageBackpackWrapper linkedStorageBackpackWrapper) {
 				return linkedStorageBackpackWrapper.hasEndpoint(currentStack.get(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT));
 			}
@@ -212,7 +363,7 @@ public class MountedBackpackContext {
 
 		@Override
 		public MountedBackpackContext getParentBackpackContext() {
-			return new MountedBackpackContext(getContraptionEntityId(), getLocalPos());
+			return withMenuTarget(new MountedBackpackContext(getContraptionEntityId(), getLocalPos()));
 		}
 
 		@Override
@@ -221,8 +372,8 @@ public class MountedBackpackContext {
 		}
 
 		@Override
-		public Component getDisplayName(ServerPlayer player) {
-			return Component.literal(BackpackContext.SUBBACKPACK_DISPLAY_NAME_PREFIX + super.getDisplayName(player).getString());
+		public Component getDisplayName(IBackpackWrapper wrapper) {
+			return Component.literal(BackpackContext.SUBBACKPACK_DISPLAY_NAME_PREFIX + super.getDisplayName(wrapper).getString());
 		}
 	}
 }

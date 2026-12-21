@@ -32,8 +32,8 @@ public class MountedBackpackScreen extends StorageScreenBase<MountedBackpackCont
 			return super.keyPressed(event);
 		}
 		boolean backpackKeyPressed = KeybindHandler.BACKPACK_OPEN_KEYBIND.isActiveAndMatches(InputConstants.getKey(event));
-		if (event.key() == 256 || backpackKeyPressed) {
-			if (event.key() != 256 && backpackKeyPressed && getFocused() != null && !clearFocusedWidget()) {
+		if (event.isEscape() || backpackKeyPressed) {
+			if (!event.isEscape() && backpackKeyPressed && getFocused() != null && !clearFocusedWidget()) {
 				return super.keyPressed(event);
 			}
 			if (!getMenu().isFirstLevelStorage()) {
